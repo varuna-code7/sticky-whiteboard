@@ -30,8 +30,9 @@ function createPage(options = {}) {
     username = 'Muthu',         // null = a first-time visitor with no saved name
     connected = true,           // is the fake socket connected?
     storage = {},               // things already saved in the browser, e.g. { 'whiteboard_notes_alpha': '[...]' }
+    session = {},               // things saved for this tab only, e.g. { 'whiteboard_pw_testroom': 'secret' }
     mutateHtml = (html) => html,
-    files = ['app.js', 'call.js'],
+    files = ['app.js', 'call.js', 'safety.js'],
   } = options;
 
   // Take the page's own <script> tags out; we run the files ourselves below.
@@ -56,6 +57,7 @@ function createPage(options = {}) {
 
   if (username) w.localStorage.setItem('whiteboard_username', username);
   for (const [key, value] of Object.entries(storage)) w.localStorage.setItem(key, value);
+  for (const [key, value] of Object.entries(session)) w.sessionStorage.setItem(key, value);
 
   // ----- fake socket: remembers what the app sends, lets tests "receive" events -----
   const handlers = {};
@@ -65,7 +67,8 @@ function createPage(options = {}) {
     id: 'me',
     on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
     // Copy the data: it becomes a plain snapshot, safe to compare in tests
-    emit(name, data) { sent.push({ name, data: data === undefined ? undefined : JSON.parse(JSON.stringify(data)) }); },
+    // An optional third argument is the 'ack' callback; tests can call it to play the server's reply
+    emit(name, data, ack) { sent.push({ name, ack, data: data === undefined ? undefined : JSON.parse(JSON.stringify(data)) }); },
     connect() {},
   };
   w.io = () => socket;
@@ -103,6 +106,7 @@ function createPage(options = {}) {
     w, d, socket, sent, errors, logs, media,
     async fire(name, payload) { for (const fn of handlers[name] || []) await fn(payload); },
     sentOf: (name) => sent.filter((s) => s.name === name).map((s) => s.data),
+    lastEmit: (name) => sent.filter((s) => s.name === name).pop(),
     clearSent: () => { sent.length = 0; },
     run: (code) => w.eval(code),
     // Evaluate code in the page and get back plain data (safe to compare in tests)

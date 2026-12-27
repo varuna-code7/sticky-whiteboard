@@ -138,6 +138,7 @@ function createNote(x = 50, y = 50, text = '', id = null, fromServer = false, ro
   el.appendChild(deleteBtn);
 
   const textarea = document.createElement('textarea');
+  textarea.maxLength = 10000;   // the server cuts anything longer, so the box stops there too
   textarea.value = text;
   el.appendChild(textarea);
 
@@ -682,7 +683,11 @@ try { myName = (localStorage.getItem(NAME_KEY) || '').trim(); } catch (e) {}
 function joinRoom() {
   // Can't join until we know the name
   if (!myName) return;
-  socket.emit('join', { room: roomId, name: myName });
+  const payload = { room: roomId, name: myName };
+  // safety.js remembers the board password for this tab (if the board has one)
+  const password = typeof getSavedPassword === 'function' ? getSavedPassword() : '';
+  if (password) payload.password = password;
+  socket.emit('join', payload);
 }
 
 const nameDialog = document.getElementById('nameDialog');
