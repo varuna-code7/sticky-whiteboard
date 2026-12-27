@@ -1,16 +1,29 @@
+import os
+
 import pytest
 
-import server
+# Tests never touch the real whiteboard.db: they use a throwaway in-memory database.
+os.environ['WHITEBOARD_DB'] = ':memory:'
+
+import server  # noqa: E402  (must come after the line above)
+import protection  # noqa: E402
+from protection import AttemptTracker, RateLimiter  # noqa: E402
+
+protection.PBKDF2_ITERATIONS = 1000     # real value is slow on purpose; tests don't need that
 from tests.helpers import drain, only
 
 
 @pytest.fixture(autouse=True)
 def clean_server_state():
     """Every test starts with an empty server: no boards, no users, no calls."""
-    server.boards.clear()
+    server.init_store(':memory:')     # a fresh, empty database (also clears server.boards)
     server.connected_users.clear()
     server.call_members.clear()
+    server.ip_connections.clear()
+    server.limiter = RateLimiter()
+    server.attempts = AttemptTracker()
     yield
+    server.store.close()
 
 
 @pytest.fixture
@@ -40,6 +53,23 @@ def make_client():
     for client in created:
         if client.is_connected():
             client.disconnect()
+
+
+@pytest.fixture
+def db_file(tmp_path):
+    """Use a real file instead of memory, like the real server does."""
+    path = str(tmp_path / 'test-board.db')
+    server.init_store(path)
+    return path
+
+
+def restart_server(path):
+    """Simulate a restart: the server forgets everything in memory, then reopens the file."""
+    server.connected_users.clear()
+    server.call_members.clear()
+    server.ip_connections.clear()
+    server.store.close()
+    server.init_store(path)
 
 
 def note(note_id='n1', updated_at=1000, **extra):

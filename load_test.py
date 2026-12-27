@@ -29,6 +29,11 @@ def simulate_user(user_index):
 
     note_id = f'loadtest-note-{user_index}'
 
+    # The server ignores moves of notes that do not exist, so create the note first
+    client.emit('note_created', {'id': note_id, 'x': 0, 'y': 0, 'text': 'load test',
+                                 'updatedAt': time.time() * 1000, 'noteType': 'sticky'})
+    time.sleep(0.05)
+
     for i in range(EVENTS_PER_USER):
         payload = {
             'id': note_id,
